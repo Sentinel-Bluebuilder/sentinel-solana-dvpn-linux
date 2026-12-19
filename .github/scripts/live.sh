@@ -30,7 +30,9 @@ out=$(wallet2 device switch); echo "$out" | grep -q '"needsConfirm":true'; row $
 out=$(wallet2 device setup --yes); echo "$out" | grep -q 'wallet-switch-needed'; row $? 'second wallet: device setup names the switch'
 rm -f "$okey"
 for p in ${PROTOCOLS:-wireguard amneziawg openvpn hysteria2 v2ray xray}; do
-  out=$(dv agent up --protocol $p --max-price 60 --yes); rc=$?; row $rc "$p: connected"
+  out=$(dv agent up --protocol $p --max-price 60 --yes); rc=$?
+  if echo "$out" | grep -q '"code":"no-nodes"'; then echo "SKIP $p: not tested, no public devnet server offers it right now"; continue; fi
+  row $rc "$p: connected"
   if [ $rc = 0 ]; then
     # Whole computer: every program leaves from the server. Proxy mode (V2Ray/Xray on Linux): what uses the proxy does.
     path=direct; how='all traffic'; echo "$out" | grep -q '"wholeDevice":false' && { path=viaSocks; how='traffic through the proxy'; }
