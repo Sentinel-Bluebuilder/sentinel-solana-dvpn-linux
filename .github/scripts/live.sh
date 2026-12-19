@@ -66,7 +66,7 @@ for want in ${PROTOCOLS:-wireguard amneziawg openvpn hysteria2 v2ray xray}; do
   p=${want%%@*}; n=''; [ "$p" = "$want" ] || n=${want#*@}
   one $p $n; got=$?; sleep 10
   if [ $got = 2 ]; then
-    bad=$used; n=$(dv nodes list --online --protocol $p --sort price | grep -Eo '"address":"[1-9A-HJ-NP-Za-km-z]+' | cut -d'"' -f4 | grep -vx "$bad" | tail -1)
+    bad=$used; n=$(dv nodes list --online --protocol $p --sort price | grep -Eo '"address":"[1-9A-HJ-NP-Za-km-z]+' | cut -d'"' -f4 | grep -vx "$bad" | head -1)
     out="server $bad dropped the connection and no other server offers $p"; [ -n "$n" ]; row $? "$p: another server to try"
     if [ -n "$n" ]; then one $p $n; [ $? != 2 ]; rc=$?; out="two servers dropped the connection: $bad, $n"; row $rc "$p: the second server holds"; sleep 10; fi
   fi
