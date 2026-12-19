@@ -6,7 +6,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 const st = vi.hoisted(() => ({
   owner: 'BBBBloaded' as string | null, rec: { owner: 'AAAArecorded', device: 'Dev1' } as null | { owner: string; device: string },
-  switchCalls: [] as unknown[][], switchResult: null as null | { error: string; action: string | null; code?: string }, removed: [] as string[], svc: null as string | null, device: 'Dev1' as string | null,
+  switchCalls: [] as unknown[][], switchResult: null as null | { error: string; action: string | null; code?: string }, removed: [] as string[], svc: null as string | null, installs: 0, device: 'Dev1' as string | null,
 }));
 vi.mock('../../src/main/wallet/vault', async (orig) => ({ ...(await orig<object>()), ownerAddress: () => st.owner, noWallet: () => ({ error: 'Set up a wallet first.', code: 'no-wallet' }) }));
 vi.mock('../../src/main/services/wallet', async (orig) => ({
@@ -17,6 +17,7 @@ vi.mock('../../src/main/daemon/manager', async (orig) => ({
   ...(await orig<object>()),
   deviceRecord: () => st.rec,
   serviceOwner: () => st.svc,
+  installService: async () => { st.installs += 1; return { ok: true, data: { relogin: false } }; },
   daemonInfo: () => ({ reachable: true, device: st.device }),
   discardHalfFinishedSetup: () => ({ removed: st.removed }),
 }));
@@ -35,7 +36,7 @@ async function run(line: string): Promise<{ text: string; data: unknown; error?:
   } catch (err) { return { text, data, error: err as Error & { code?: string; action?: string } }; }
 }
 
-beforeEach(() => { st.owner = 'BBBBloaded'; st.rec = { owner: 'AAAArecorded', device: 'Dev1' }; st.switchCalls = []; st.switchResult = null; st.removed = []; st.svc = null; st.device = 'Dev1'; });
+beforeEach(() => { st.owner = 'BBBBloaded'; st.rec = { owner: 'AAAArecorded', device: 'Dev1' }; st.switchCalls = []; st.switchResult = null; st.removed = []; st.svc = null; st.installs = 0; st.device = 'Dev1'; });
 
 describe('E-55: device switch', () => {
   it('without --yes nothing is switched', async () => {
@@ -81,6 +82,13 @@ describe('E-55: device switch', () => {
     const e = (await run('device setup --yes')).error;
     expect(e?.code).toBe('wallet-switch-needed');
     expect(e?.action).toMatch(/device switch --yes/);
+  });
+  it('set up for this wallet, but the service was switched from another data folder: a full switch back', async () => {
+    st.rec = { owner: 'BBBBloaded', device: 'Dev1' }; st.svc = 'CCCCservice';
+    const r = await run('device switch --yes');
+    expect(st.installs).toBe(0);
+    expect(st.switchCalls).toEqual([['BBBBloaded', 'CCCCservice', '0', true]]);
+    expect(r.text).toBe('This computer is now set up for BBBBloaded.');
   });
   it('no device record and the service runs for this wallet: device setup, no switch', async () => {
     st.rec = null; st.svc = 'BBBBloaded';
