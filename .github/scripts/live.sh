@@ -12,6 +12,12 @@ KEY="$RUNNER_TEMP/test-key.json"; fail=0
 export DVPN_KEYFILE="$KEY"
 dv() { "$CLI" "$@" --json 2>&1; }
 row() { if [ "$1" = 0 ]; then echo "PASS $2"; else echo "FAIL $2: $(echo "$out" | tail -c 700)"; fail=1; fi; }
+# After a failed check: is the session still there, and what do the app log (secrets removed) and the service say?
+svclog() {
+  if [ $WIN = 1 ]; then powershell -NoProfile -Command "Get-WinEvent -FilterHashtable @{LogName='Application';StartTime=(Get-Date).AddMinutes(-5)} -ErrorAction SilentlyContinue | Where-Object ProviderName -like '*sentinel*' | Select-Object -First 60 | Sort-Object TimeCreated | ForEach-Object { (\$_.TimeCreated.ToString('HH:mm:ss') + ' ' + \$_.Message) -replace '\s+',' ' }"
+  else sudo journalctl _COMM=sentinel-dvpnd --since '-5 min' -n 60 --no-pager -o cat; fi
+}
+why() { echo "::group::why"; dv agent status | tail -c 1500; echo; "$CLI" logs --lines 60 2>&1 | cut -c1-400; svclog | cut -c1-400; echo "::endgroup::"; }
 ip() { curl -s -m 20 https://api.ipify.org; }
 cleanup() { dv agent down --yes >/dev/null; sleep 7; dv device revoke --yes >/dev/null && echo 'device permission removed'; dv daemon restore-network >/dev/null; rm -f "$KEY"; }
 trap cleanup EXIT
@@ -38,7 +44,8 @@ for p in ${PROTOCOLS:-wireguard amneziawg openvpn hysteria2 v2ray xray}; do
   if [ $rc = 0 ]; then
     # Whole computer: every program leaves from the server. Proxy mode (V2Ray/Xray on Linux): what uses the proxy does.
     path=direct; how='all traffic'; echo "$out" | grep -q '"wholeDevice":false' && { path=viaSocks; how='traffic through the proxy'; }
-    out=$(dv quality ip); e=$(echo "$out" | grep -Eo "\"$path\":\{\"ip\":\"[0-9.]+" | grep -Eo '[0-9.]+$'); [ -n "$e" ] && [ "$e" != "$home" ]; row $? "$p: $how leaves from the server, not from this machine"
+    # No answer is asked again (the address service is public); an address, also the wrong one, is final.
+    for try in 1 2 3; do out=$(dv quality ip); e=$(echo "$out" | grep -Eo "\"$path\":\{\"ip\":\"[0-9.]+" | grep -Eo '[0-9.]+$'); [ -n "$e" ] && break; echo "NOTE $p: address check $try got no answer"; sleep 8; done; [ -n "$e" ] && [ "$e" != "$home" ]; rc=$?; row $rc "$p: $how leaves from the server, not from this machine"; [ $rc = 0 ] || why
     sleep 7; out=$(dv agent down --yes); row $? "$p: disconnected"
   fi
   sleep 10
