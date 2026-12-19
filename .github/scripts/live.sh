@@ -21,6 +21,8 @@ out=$(dv device setup --allowance 600 --yes); row $? 'device set up on chain'; s
 out=$(dv daemon install --yes); row $? 'service installed and started'
 out=$(dv daemon doctor); echo "$out" | grep -Eo '"(status|level|result)" *: *"fail"[^}]*' | head -5
 if [ $WIN = 1 ]; then icacls 'C:\ProgramData\sentinel-dvpn'; else sudo ls -ld /var/lib/sentinel-dvpn; fi
+# The drivers a stock machine lacks, the way the app tells the user to add them.
+out=$(dv daemon repair-drivers --yes); row $? 'VPN drivers installed'
 # A new data folder with another wallet: the answer is "switch from the service's wallet", never a missing device.
 # Only asks (no --yes): nothing is switched or paid.
 other="$RUNNER_TEMP/other-data"; mkdir -p "$other"; okey="$RUNNER_TEMP/other-key.json"
@@ -41,5 +43,21 @@ for p in ${PROTOCOLS:-wireguard amneziawg openvpn hysteria2 v2ray xray}; do
   fi
   sleep 10
 done
+# Kill switch: while a session runs, the service is killed. From then on this machine's own address must never show.
+if [ "${KILL_SWITCH:-1}" = 1 ]; then
+  out=$(dv daemon set --kill-switch on --allow-remote-lockout --yes); row $? 'kill switch: turned on'; sleep 5
+  out=$(dv agent up --protocol wireguard --max-price 60 --yes); rc=$?; row $rc 'kill switch: connected'
+  if [ $rc = 0 ]; then
+    if [ $WIN = 1 ]; then taskkill /F /IM sentinel-dvpnd.exe >/dev/null; else sudo pkill -9 -x sentinel-dvpnd; fi; killed=$?
+    # The tunnel goes too, so only the block stands between a program and the open internet.
+    if [ $WIN = 1 ]; then powershell -NoProfile -Command "Get-Service 'WireGuardTunnel*' | Stop-Service -Force" >/dev/null 2>&1
+    else for i in $(sudo wg show interfaces 2>/dev/null); do sudo ip link del "$i"; done; fi
+    leak=0; through=0; held=0
+    for i in $(seq 12); do a=$(curl -s -m 4 https://api.ipify.org); if [ -z "$a" ]; then held=$((held+1)); elif [ "$a" = "$home" ]; then leak=$((leak+1)); else through=$((through+1)); fi; sleep 1; done
+    out="killed=$killed blocked=$held vpn=$through leaked=$leak"; echo "$out"; [ $killed = 0 ] && [ $leak = 0 ] && [ $held -gt 0 ]; row $? 'kill switch: service killed, the real address never shows'
+  fi
+  dv daemon restore-network --yes >/dev/null; sleep 5; dv agent down --yes >/dev/null; sleep 7
+  out=$(dv daemon set --kill-switch off --yes); row $? 'kill switch: turned off'; dv daemon restore-network --yes >/dev/null; sleep 5
+fi
 now=$(ip); out="$now"; [ "$now" = "$home" ]; row $? 'internet is back to normal afterwards'
 exit $fail
