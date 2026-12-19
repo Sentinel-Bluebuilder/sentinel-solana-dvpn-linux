@@ -14,10 +14,10 @@ dv() { "$CLI" "$@" --json 2>&1; }
 row() { if [ "$1" = 0 ]; then echo "PASS $2"; else echo "FAIL $2: $(echo "$out" | tail -c 700)"; fail=1; fi; }
 # After a failed check: is the session still there, and what do the app log (secrets removed) and the service say?
 svclog() {
-  if [ $WIN = 1 ]; then powershell -NoProfile -Command "Get-WinEvent -FilterHashtable @{LogName='Application';StartTime=(Get-Date).AddMinutes(-5)} -ErrorAction SilentlyContinue | Where-Object ProviderName -like '*sentinel*' | Select-Object -First 60 | Sort-Object TimeCreated | ForEach-Object { (\$_.TimeCreated.ToString('HH:mm:ss') + ' ' + \$_.Message) -replace '\s+',' ' }"
+  if [ $WIN = 1 ]; then find /c/ProgramData/sentinel-dvpn -maxdepth 3 -name daemon.log -exec tail -n 70 {} + 2>&1
   else sudo journalctl _COMM=sentinel-dvpnd --since '-5 min' -n 60 --no-pager -o cat; fi
 }
-why() { echo "::group::why"; dv agent status | tail -c 1500; echo; "$CLI" logs --lines 60 2>&1 | cut -c1-400; svclog | cut -c1-400; echo "::endgroup::"; }
+why() { echo "::group::why"; dv agent status | tail -c 1500; echo; "$CLI" logs --lines 60 2>&1 | cut -c1-400; svclog | cut -c1-700; echo "::endgroup::"; }
 ip() { curl -s -m 20 https://api.ipify.org; }
 cleanup() { dv agent down --yes >/dev/null; sleep 7; dv device revoke --yes >/dev/null && echo 'device permission removed'; dv daemon restore-network >/dev/null; rm -f "$KEY"; }
 trap cleanup EXIT
@@ -37,8 +37,11 @@ wallet2() { DVPN_DATA_DIR="$other" DVPN_KEYFILE="$okey" "$CLI" "$@" --json 2>&1;
 out=$(wallet2 device switch); echo "$out" | grep -q '"needsConfirm":true'; row $? 'second wallet: device switch offers the switch'
 out=$(wallet2 device setup --yes); echo "$out" | grep -q 'wallet-switch-needed'; row $? 'second wallet: device setup names the switch'
 rm -f "$okey"
-for p in ${PROTOCOLS:-wireguard amneziawg openvpn hysteria2 v2ray xray}; do
-  out=$(dv agent up --protocol $p --max-price 60 --yes); rc=$?
+# PROTOCOLS may name a server: v2ray@<server address>.
+for want in ${PROTOCOLS:-wireguard amneziawg openvpn hysteria2 v2ray xray}; do
+  p=${want%%@*}; to=(); [ "$p" = "$want" ] || to=(--node "${want#*@}")
+  out=$(dv agent up --protocol $p ${to[@]+"${to[@]}"} --max-price 60 --yes); rc=$?
+  echo "NOTE $p: server $(echo "$out" | grep -Eo '"node":"[1-9A-HJ-NP-Za-km-z]+' | head -1 | cut -d'"' -f4)"
   if echo "$out" | grep -q '"code":"no-nodes"'; then echo "SKIP $p: not tested, no public devnet server offers it right now"; continue; fi
   row $rc "$p: connected"
   if [ $rc = 0 ]; then
