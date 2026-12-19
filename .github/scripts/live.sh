@@ -17,11 +17,19 @@ cleanup() { dv agent down --yes >/dev/null; sleep 7; dv device revoke --yes >/de
 trap cleanup EXIT
 home=$(ip); echo "home address read: ${home:+yes}"
 out=$(dv daemon init --yes); row $? 'device key created'
-out=$(dv device setup --allowance 150 --yes); row $? 'device set up on chain'; sleep 7
+out=$(dv device setup --allowance 600 --yes); row $? 'device set up on chain'; sleep 7
 out=$(dv daemon install --yes); row $? 'service installed and started'
 out=$(dv daemon doctor); echo "$out" | grep -Eo '"(status|level|result)" *: *"fail"[^}]*' | head -5
 if [ $WIN = 1 ]; then icacls 'C:\ProgramData\sentinel-dvpn'; else sudo ls -ld /var/lib/sentinel-dvpn; fi
-for p in ${PROTOCOLS:-wireguard xray}; do
+# A new data folder with another wallet: the answer is "switch from the service's wallet", never a missing device.
+# Only asks (no --yes): nothing is switched or paid.
+other="$RUNNER_TEMP/other-data"; mkdir -p "$other"; okey="$RUNNER_TEMP/other-key.json"
+wallet2() { DVPN_DATA_DIR="$other" DVPN_KEYFILE="$okey" "$CLI" "$@" --json 2>&1; }
+(unset DVPN_KEYFILE; DVPN_DATA_DIR="$other" "$CLI" wallet create --keyfile "$okey" --yes --json >/dev/null 2>&1)
+out=$(wallet2 device switch); echo "$out" | grep -q '"needsConfirm":true'; row $? 'second wallet: device switch offers the switch'
+out=$(wallet2 device setup --yes); echo "$out" | grep -q 'wallet-switch-needed'; row $? 'second wallet: device setup names the switch'
+rm -f "$okey"
+for p in ${PROTOCOLS:-wireguard amneziawg openvpn hysteria2 v2ray xray}; do
   out=$(dv agent up --protocol $p --max-price 60 --yes); rc=$?; row $rc "$p: connected"
   if [ $rc = 0 ]; then
     # Whole computer: every program leaves from the server. Proxy mode (V2Ray/Xray on Linux): what uses the proxy does.

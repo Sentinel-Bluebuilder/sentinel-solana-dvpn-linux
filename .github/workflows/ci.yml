@@ -4,6 +4,11 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      protocols:
+        description: 'Live check: protocols, space separated (empty = all six)'
+        type: string
+        default: ''
 permissions:
   contents: read
 concurrency:
@@ -97,12 +102,41 @@ jobs:
           EOS
           xvfb-run -a dbus-run-session -- bash /tmp/smoke.sh "$exe"
 
+  rpm-appimage:
+    needs: package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux-x64
+          path: new
+      - name: The rpm installs and runs on Fedora
+        run: |
+          docker run --rm -v "$PWD/new:/new:ro" fedora:latest bash -c '
+            set -e
+            dnf install -y -q /new/*.rpm >/dev/null
+            devnet-dvpn version --json
+            app=$(ls -d /opt/*/devnet-dvpn-desktop | head -1); [ -x "$app" ]
+            ! ldd "$app" | grep "not found"'
+      - name: The AppImage starts and shows its window
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq xvfb xdotool dbus-x11 libfuse2t64 >/dev/null
+          sudo sysctl -qw kernel.apparmor_restrict_unprivileged_userns=0
+          chmod +x new/*.AppImage
+          cat > /tmp/smoke.sh <<'EOS'
+          "$1" > /tmp/app.log 2>&1 & p=$!
+          for i in $(seq 60); do w=$(xdotool search --onlyvisible --name 'dVPN' 2>/dev/null | head -1); [ -n "$w" ] && break; sleep 1; done
+          sleep 8; kill -0 $p && [ -n "$w" ] && echo "alive: $(xdotool getwindowname "$w")" || { tail -30 /tmp/app.log; exit 1; }
+          EOS
+          xvfb-run -a dbus-run-session -- bash /tmp/smoke.sh "$(ls "$PWD"/new/*.AppImage)"
+
   live:
     # By hand only: spends devnet test tokens. One run at a time.
     if: github.event_name == 'workflow_dispatch'
     needs: upgrade
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 45
     concurrency:
       group: devnet-chain
     steps:
@@ -116,4 +150,5 @@ jobs:
       - name: Connect through public devnet servers
         env:
           DVPN_TEST_KEY: ${{ secrets.DVPN_TEST_KEY }}
+          PROTOCOLS: ${{ inputs.protocols }}
         run: bash .github/scripts/live.sh
