@@ -37,21 +37,39 @@ wallet2() { DVPN_DATA_DIR="$other" DVPN_KEYFILE="$okey" "$CLI" "$@" --json 2>&1;
 out=$(wallet2 device switch); echo "$out" | grep -q '"needsConfirm":true'; row $? 'second wallet: device switch offers the switch'
 out=$(wallet2 device setup --yes); echo "$out" | grep -q 'wallet-switch-needed'; row $? 'second wallet: device setup names the switch'
 rm -f "$okey"
+# One protocol on one server. Returns 2 when the server dropped the connection and the app said so (then another server is
+# tried); anything else that is wrong is a FAIL.
+one() { # one <protocol> [server]
+  local p=$1 to=() rc e how path st try; [ -z "${2:-}" ] || to=(--node "$2")
+  out=$(dv agent up --protocol $p ${to[@]+"${to[@]}"} --max-price 60 --yes); rc=$?
+  if echo "$out" | grep -q '"code":"no-nodes"'; then echo "SKIP $p: not tested, no public devnet server offers it right now"; return 0; fi
+  used=$(echo "$out" | grep -Eo '"node":"[1-9A-HJ-NP-Za-km-z]+' | head -1 | cut -d'"' -f4); echo "NOTE $p: server ${used:-none}"
+  row $rc "$p: connected"; [ $rc = 0 ] || return 0
+  # Whole computer: every program leaves from the server. Proxy mode (V2Ray/Xray on Linux): what uses the proxy does.
+  path=direct; how='all traffic'; echo "$out" | grep -q '"wholeDevice":false' && { path=viaSocks; how='traffic through the proxy'; }
+  # No answer is asked again (the address service is public); an address, also the wrong one, is final.
+  for try in 1 2 3; do
+    out=$(dv quality ip); e=$(echo "$out" | grep -Eo "\"$path\":\{\"ip\":\"[0-9.]+" | grep -Eo '[0-9.]+$')
+    [ -n "$e" ] && break; echo "NOTE $p: address check $try got no answer"; sleep 8
+  done
+  rc=0; [ -n "$e" ] && [ "$e" != "$home" ] || rc=1
+  if [ $rc = 1 ]; then
+    st=$(dv agent status)
+    if echo "$st" | grep -q '"connected":false'; then echo "NOTE $p: server $used dropped the connection; agent status says it is not connected"; why; rc=2; fi
+  fi
+  [ $rc = 2 ] || { row $rc "$p: $how leaves from the server, not from this machine"; [ $rc = 0 ] || why; }
+  sleep 7; out=$(dv agent down --yes); row $? "$p: disconnected"
+  return $rc
+}
 # PROTOCOLS may name a server: v2ray@<server address>.
 for want in ${PROTOCOLS:-wireguard amneziawg openvpn hysteria2 v2ray xray}; do
-  p=${want%%@*}; to=(); [ "$p" = "$want" ] || to=(--node "${want#*@}")
-  out=$(dv agent up --protocol $p ${to[@]+"${to[@]}"} --max-price 60 --yes); rc=$?
-  echo "NOTE $p: server $(echo "$out" | grep -Eo '"node":"[1-9A-HJ-NP-Za-km-z]+' | head -1 | cut -d'"' -f4)"
-  if echo "$out" | grep -q '"code":"no-nodes"'; then echo "SKIP $p: not tested, no public devnet server offers it right now"; continue; fi
-  row $rc "$p: connected"
-  if [ $rc = 0 ]; then
-    # Whole computer: every program leaves from the server. Proxy mode (V2Ray/Xray on Linux): what uses the proxy does.
-    path=direct; how='all traffic'; echo "$out" | grep -q '"wholeDevice":false' && { path=viaSocks; how='traffic through the proxy'; }
-    # No answer is asked again (the address service is public); an address, also the wrong one, is final.
-    for try in 1 2 3; do out=$(dv quality ip); e=$(echo "$out" | grep -Eo "\"$path\":\{\"ip\":\"[0-9.]+" | grep -Eo '[0-9.]+$'); [ -n "$e" ] && break; echo "NOTE $p: address check $try got no answer"; sleep 8; done; [ -n "$e" ] && [ "$e" != "$home" ]; rc=$?; row $rc "$p: $how leaves from the server, not from this machine"; [ $rc = 0 ] || why
-    sleep 7; out=$(dv agent down --yes); row $? "$p: disconnected"
+  p=${want%%@*}; n=''; [ "$p" = "$want" ] || n=${want#*@}
+  one $p $n; got=$?; sleep 10
+  if [ $got = 2 ]; then
+    bad=$used; n=$(dv nodes list --online --protocol $p --sort price | grep -Eo '"address":"[1-9A-HJ-NP-Za-km-z]+' | cut -d'"' -f4 | grep -vx "$bad" | tail -1)
+    out="server $bad dropped the connection and no other server offers $p"; [ -n "$n" ]; row $? "$p: another server to try"
+    if [ -n "$n" ]; then one $p $n; [ $? != 2 ]; rc=$?; out="two servers dropped the connection: $bad, $n"; row $rc "$p: the second server holds"; sleep 10; fi
   fi
-  sleep 10
 done
 # Kill switch: while a session runs, the service is killed. From then on this machine's own address must never show.
 if [ "${KILL_SWITCH:-1}" = 1 ]; then
