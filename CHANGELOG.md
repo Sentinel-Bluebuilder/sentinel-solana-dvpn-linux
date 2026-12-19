@@ -11,7 +11,8 @@ moves there under its version.
 - Connect on launch only picks servers in the cheapest price band. Favourites are still your choice.
 - Commands that show or change secrets stay blocked in the in-app command line when flags come first.
 - Text in exported history can no longer run as a spreadsheet formula.
-- Electron 39.8.10 and patched libraries.
+- A server whose listed address is on your own computer or local network is never contacted.
+- Electron 42.11.18 and patched libraries.
 - The `sentinel-dvpnd` daemon is the same build as in v0.3.0.
 
 ## Unreleased — next release candidate (after 0.3.0-rc.2)

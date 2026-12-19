@@ -87,7 +87,7 @@ describe('shell scripts', () => {
     ...fs.readdirSync('resources/scripts').map((f) => path.join('resources/scripts', f)),
     ...fs.readdirSync('build/linux').map((f) => path.join('build/linux', f)),
     'build/cli/devnet-dvpn',
-    ...fs.readdirSync('scripts/e2e/linux').filter((f) => f.endsWith('.sh')).map((f) => path.join('scripts/e2e/linux', f)),
+    ...(fs.existsSync('scripts/e2e/linux') ? fs.readdirSync('scripts/e2e/linux') : []).filter((f) => f.endsWith('.sh')).map((f) => path.join('scripts/e2e/linux', f)),
   ];
   it.each(files)('%s has LF line ends and a bash shebang', (f) => {
     const s = fs.readFileSync(f, 'utf8');

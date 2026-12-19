@@ -1,0 +1,33 @@
+#!/bin/bash
+# ─── Live check on a throwaway machine: set up the service, connect to public devnet servers, disconnect ───
+# Needs the installed app and DVPN_TEST_KEY (a devnet test wallet, no real value). Never prints the key.
+set -uo pipefail
+export MSYS_NO_PATHCONV=1
+WIN=0; [ "${OS:-}" = Windows_NT ] && WIN=1
+CLI=devnet-dvpn; [ $WIN = 1 ] && CLI="/c/Program Files/Devnet dVPN/bin/devnet-dvpn.cmd"
+KEY="$RUNNER_TEMP/test-key.json"; fail=0
+[ -n "${DVPN_TEST_KEY:-}" ] || { echo 'no DVPN_TEST_KEY'; exit 1; }
+(umask 077; printf '%s' "$DVPN_TEST_KEY" > "$KEY"); unset DVPN_TEST_KEY
+[ $WIN = 1 ] && icacls "$KEY" /inheritance:r /grant:r "$USERNAME:F" >/dev/null
+export DVPN_KEYFILE="$KEY"
+dv() { "$CLI" "$@" --json 2>&1; }
+row() { if [ "$1" = 0 ]; then echo "PASS $2"; else echo "FAIL $2: $(echo "$out" | tail -c 700)"; fail=1; fi; }
+ip() { curl -s -m 20 https://api.ipify.org; }
+cleanup() { dv agent down --yes >/dev/null; sleep 7; dv device revoke --yes >/dev/null && echo 'device permission removed'; dv daemon restore-network >/dev/null; rm -f "$KEY"; }
+trap cleanup EXIT
+home=$(ip); echo "home address read: ${home:+yes}"
+out=$(dv daemon init --yes); row $? 'device key created'
+out=$(dv device setup --allowance 5 --yes); row $? 'device set up on chain'; sleep 7
+out=$(dv daemon install --yes); row $? 'service installed and started'
+out=$(dv daemon doctor); echo "$out" | grep -Eo '"(status|level|result)" *: *"fail"[^}]*' | head -5
+if [ $WIN = 1 ]; then icacls 'C:\ProgramData\sentinel-dvpn'; else sudo ls -ld /var/lib/sentinel-dvpn; fi
+for p in ${PROTOCOLS:-wireguard xray}; do
+  out=$(dv agent up --protocol $p --max-price 0.01 --yes); rc=$?; row $rc "$p: connected"
+  if [ $rc = 0 ]; then
+    out=$(dv quality ip); e=$(echo "$out" | grep -Eo '([0-9]{1,3}\.){3}[0-9]{1,3}' | head -1); [ -n "$e" ] && [ "$e" != "$home" ]; row $? "$p: traffic leaves from the server, not from this machine"
+    sleep 7; out=$(dv agent down --yes); row $? "$p: disconnected"
+  fi
+  sleep 10
+done
+now=$(ip); out="$now"; [ "$now" = "$home" ]; row $? 'internet is back to normal afterwards'
+exit $fail

@@ -85,3 +85,35 @@ jobs:
           gh release download v0.3.0 -R Sentinel-Bluebuilder/sentinel-solana-dvpn-linux -p '*.deb' -D old
           sudo apt-get update -qq
           for d in old new; do sudo apt-get install -y -qq ./$d/*.deb >/dev/null; devnet-dvpn version --json; done
+      - name: The app starts and shows its window
+        run: |
+          sudo apt-get install -y -qq xvfb xdotool dbus-x11 >/dev/null
+          exe=$(dpkg -L devnet-dvpn | grep -E '^/opt/[^/]+/devnet-dvpn$' | head -1); echo "$exe"
+          cat > /tmp/smoke.sh <<'EOS'
+          "$1" > /tmp/app.log 2>&1 & p=$!
+          for i in $(seq 40); do w=$(xdotool search --onlyvisible --name 'dVPN' 2>/dev/null | head -1); [ -n "$w" ] && break; sleep 1; done
+          sleep 8; kill -0 $p && echo "alive, window ${w:-none}: $(xdotool getwindowname "$w")" || { tail -30 /tmp/app.log; exit 1; }
+          [ -n "$w" ] || { tail -30 /tmp/app.log; exit 1; }
+          EOS
+          xvfb-run -a dbus-run-session -- bash /tmp/smoke.sh "$exe"
+
+  live:
+    # By hand only: spends devnet test tokens. One run at a time.
+    if: github.event_name == 'workflow_dispatch'
+    needs: upgrade
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    concurrency:
+      group: devnet-chain
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux-x64
+          path: new
+      - name: Install
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq wireguard-tools openvpn ./new/*.deb >/dev/null
+      - name: Connect through public devnet servers
+        env:
+          DVPN_TEST_KEY: ${{ secrets.DVPN_TEST_KEY }}
+        run: bash .github/scripts/live.sh

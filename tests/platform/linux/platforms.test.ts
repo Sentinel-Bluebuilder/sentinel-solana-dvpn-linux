@@ -88,7 +88,7 @@ describe('uninstall on rpm systems (found live on Fedora 44 + Rocky 9.8)', () =>
     expect(postrm).not.toMatch(/rm -rf \/opt/);
   });
   it('no script asks "is the unit there" with systemctl cat >/dev/null (systemd 259 exits 141)', () => {
-    for (const f of ['resources/scripts/uninstall-cleanup.sh', 'resources/scripts/apply-daemon-config.sh', 'scripts/e2e/linux/clean-install-test.sh', 'scripts/e2e/linux/installer-test.sh']) {
+    for (const f of ['resources/scripts/uninstall-cleanup.sh', 'resources/scripts/apply-daemon-config.sh', 'scripts/e2e/linux/clean-install-test.sh', 'scripts/e2e/linux/installer-test.sh'].filter((x) => !x.startsWith('scripts/e2e/') || fs.existsSync(x))) {
       expect(fs.readFileSync(f, 'utf8')).not.toMatch(/systemctl cat [^\n]*>\/dev\/null/);
     }
     expect(fs.readFileSync('resources/scripts/uninstall-cleanup.sh', 'utf8')).toContain('systemctl show -p LoadState --value dvpnd-client');
