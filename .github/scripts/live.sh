@@ -4,8 +4,6 @@
 set -uo pipefail
 export MSYS_NO_PATHCONV=1
 WIN=0; [ "${OS:-}" = Windows_NT ] && WIN=1
-# The default Windows temp folder here is a short 8.3 path (RUNNER~1), which the elevated steps refuse.
-[ $WIN = 1 ] && export TEMP="$RUNNER_TEMP" TMP="$RUNNER_TEMP"
 CLI=devnet-dvpn; [ $WIN = 1 ] && CLI="/c/Program Files/Devnet dVPN/bin/devnet-dvpn.cmd"
 KEY="$RUNNER_TEMP/test-key.json"; fail=0
 [ -n "${DVPN_TEST_KEY:-}" ] || { echo 'no DVPN_TEST_KEY'; exit 1; }
