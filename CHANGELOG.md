@@ -4,6 +4,16 @@ Entries for builds not yet released. The history of shipped builds is on the pub
 release pages (Sentinel-Bluebuilder/sentinel-solana-dvpn-linux). At the next release this section
 moves there under its version.
 
+## 0.3.1 - security fixes (2026-12-19)
+
+- Service setup deletes temporary files and writes its result with your rights, not root's, so a folder swapped for a link leads nowhere you could not already write.
+- The AppImage removes its temporary copy of the setup script after each step.
+- Connect on launch only picks servers in the cheapest price band. Favourites are still your choice.
+- Commands that show or change secrets stay blocked in the in-app command line when flags come first.
+- Text in exported history can no longer run as a spreadsheet formula.
+- Electron 39.8.10 and patched libraries.
+- The `sentinel-dvpnd` daemon is the same build as in v0.3.0.
+
 ## Unreleased — next release candidate (after 0.3.0-rc.2)
 
 ### Three commands for AI agents and scripts (the Windows app dff77e8…a75d4e5, ported in 9b989050)

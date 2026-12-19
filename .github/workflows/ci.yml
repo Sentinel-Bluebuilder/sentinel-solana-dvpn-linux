@@ -1,0 +1,87 @@
+name: ci
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+env:
+  NO_COLOR: '1'
+jobs:
+  unit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Typecheck
+        if: matrix.shard == 1
+        run: npm run -s typecheck
+      - name: Unit tests
+        run: npx vitest run tests/unit tests/platform --shard=${{ matrix.shard }}/3
+
+  package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: The pinned daemon, from the published v0.3.0 installer
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download v0.3.0 -R Sentinel-Bluebuilder/sentinel-solana-dvpn-linux -p '*.deb' -p SHA256SUMS -D /tmp/rel
+          (cd /tmp/rel && sha256sum -c SHA256SUMS --ignore-missing && dpkg-deb -x *.deb app)
+          mkdir -p resources/bin && cp "$(find /tmp/rel/app -type f -name sentinel-dvpnd | head -1)" resources/bin/
+          sha256sum resources/bin/sentinel-dvpnd
+      - name: Package tools
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq rpm fakeroot >/dev/null
+      - name: Packages
+        run: node scripts/release-linux.mjs --arch x64 --skip-tests
+      - name: Checksums
+        run: cd dist && sha256sum *.deb *.rpm *.AppImage | tee SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-x64
+          if-no-files-found: error
+          path: |
+            dist/*.deb
+            dist/*.rpm
+            dist/*.AppImage
+            dist/SHA256SUMS
+
+  upgrade:
+    needs: package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux-x64
+          path: new
+      - name: Install v0.3.0, then this build over it
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download v0.3.0 -R Sentinel-Bluebuilder/sentinel-solana-dvpn-linux -p '*.deb' -D old
+          sudo apt-get update -qq
+          for d in old new; do sudo apt-get install -y -qq ./$d/*.deb >/dev/null; devnet-dvpn version --json; done

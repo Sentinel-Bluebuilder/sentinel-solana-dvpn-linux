@@ -103,7 +103,9 @@ export function closeEndedHistory(rows: ServiceRow[], keepId: string | null = nu
 export function historyCsv(list = listHistory()): string {
   const cols: Array<keyof HistoryEntry> = ['id', 'node', 'country', 'service', 'startedAt', 'endedAt', 'rxBytes', 'txBytes', 'spent', 'channel', 'closeReason'];
   const esc = (v: unknown): string => {
-    const s = v === null || v === undefined ? '' : String(v);
+    const raw = v === null || v === undefined ? '' : String(v);
+    // A spreadsheet runs text that starts with = + - @ as a formula (the close reason is not our text).
+    const s = typeof v === 'string' && /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
     return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
   };
   return [cols.join(','), ...list.map((h) => cols.map((c) => esc(h[c])).join(','))].join('\n') + '\n';

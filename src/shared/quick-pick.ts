@@ -2,14 +2,16 @@
 // Shared by the Connect screen and connect-on-launch so both choose the same server.
 import { DEFAULT_SETTINGS, type Basis, type NodeView } from './types';
 
-export function pickQuickNode(nodes: NodeView[], preferredCountry: string | null): NodeView | null {
+/** `price`: nobody sees the price (connect on launch), so only the cheapest band, as Quick connect does. Favourites are the user's choice. */
+export function pickQuickNode(nodes: NodeView[], preferredCountry: string | null, price?: { basis: Basis; units: number }): NodeView | null {
   // UI-179: only servers Connect will accept: answering AND still listed on chain (connect on launch and
   // `agent up` offered one whose listing had lapsed, then the check before paying refused it). `!== false`:
   // a record without the field (older fixtures) is not taken for a lapsed one.
   const online = nodes.filter((n) => n.probe?.ok && n.listingFresh !== false);
   const fav = online.filter((n) => n.favourite);
   const pref = preferredCountry ? online.filter((n) => n.countryCode === preferredCountry) : [];
-  const pool = fav.length ? fav : pref.length ? pref : online;
+  const rest = pref.length ? pref : online;
+  const pool = fav.length ? fav : price ? cheapestBand(rest, price) : rest;
   return [...pool].sort((a, b) => (a.probe?.latencyMs ?? 9e9) - (b.probe?.latencyMs ?? 9e9))[0] ?? null;
 }
 

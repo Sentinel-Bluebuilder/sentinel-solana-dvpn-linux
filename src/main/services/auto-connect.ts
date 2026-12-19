@@ -33,7 +33,7 @@ export async function maybeAutoConnect(): Promise<void> {
     const w = await refreshWallet();
     if (!w?.ready) return;
     const list = nodeViews().some((n) => n.probe) ? nodeViews() : await refreshNodes();
-    const node = pickQuickNode(list, s.preferredCountry);
+    const node = pickQuickNode(list, s.preferredCountry, { basis: s.defaultBasis, units: s.defaultBasis === 'per_hour' ? s.defaultHours : s.defaultGb });
     if (!node) { log.info('auto-connect: no online server'); return; }
     const basis = s.defaultBasis === 'per_hour' && BigInt(node.pricePerHour || '0') > 0n ? 'per_hour' : BigInt(node.pricePerGb || '0') > 0n ? 'per_gb' : 'per_hour';
     const units = basis === 'per_hour' ? s.defaultHours : s.defaultGb;

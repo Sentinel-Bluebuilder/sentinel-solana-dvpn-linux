@@ -3,21 +3,31 @@
 // and allowed localhost in the installed app (it loads from a file).
 import { describe, expect, it } from 'vitest';
 import fs from 'node:fs';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { isAppPage } from '../../src/main/system/app-page';
 
 const src = fs.readFileSync('src/main/index.ts', 'utf8');
 
+const PAGE = path.resolve('out/renderer/index.html');
+const HREF = pathToFileURL(PAGE).href;
+
 /** The same rule as index.ts, so the cases below are checked against real URLs. */
 function allowed(url: string, dev?: string): boolean {
-  return url.startsWith('file://') || !!(dev && url.startsWith(dev.endsWith('/') ? dev : `${dev}/`));
+  return isAppPage(url, PAGE) || !!(dev && url.startsWith(dev.endsWith('/') ? dev : `${dev}/`));
 }
 
 describe('window navigation guard', () => {
   it('index.ts holds this rule and no bare localhost prefix', () => {
-    expect(src).toContain("if (!url.startsWith('file://') && !(dev && url.startsWith(dev.endsWith('/') ? dev : `${dev}/`))) e.preventDefault();");
+    expect(src).toContain("if (!isAppPage(url, APP_PAGE) && !(dev && url.startsWith(dev.endsWith('/') ? dev : `${dev}/`))) e.preventDefault();");
     expect(src).not.toContain("url.startsWith('http://localhost')");
   });
   it('installed app: its own file only', () => {
-    expect(allowed('file:///C:/app/out/renderer/index.html')).toBe(true);
+    expect(allowed(HREF)).toBe(true);
+    expect(allowed(`${HREF}#nodes`)).toBe(true);
+    expect(allowed('file:///C:/Users/me/Downloads/page.html')).toBe(false);
+    expect(allowed('file://server/share/index.html')).toBe(false);
+    expect(allowed(`${HREF}/../evil.html`)).toBe(false);
     expect(allowed('http://localhost:5173/')).toBe(false);
     expect(allowed('http://localhost.example.com/')).toBe(false);
     expect(allowed('https://example.com/')).toBe(false);

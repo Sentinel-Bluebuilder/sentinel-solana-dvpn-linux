@@ -21,10 +21,17 @@ write_result() { # status detail [extra-json-fields]
   if ! [[ "$r" =~ /devnet-dvpn-[A-Za-z0-9]+/result\.json$ ]] || [ -L "$r" ] || [ -L "$(dirname "$r")" ]; then
     echo "refusing result path $r" >&2; return 0
   fi
-  # D4 (AUDIT-FINAL the Linux app, port of the macOS app M7): the folder is the caller's, so the -L check above can be raced (swap in a
-  # link before `>`). Write a new file beside it and rename it over the path: rename replaces a link, never follows it.
+  # The folder belongs to whoever asked, so any check here can be raced (a folder or file swapped for a link). It is
+  # therefore written with that account's own rights: a link then leads nowhere they could not write themselves.
+  # Root running the step itself writes a new file and renames it over the path (replaces a link, never follows it).
+  local line cu; line="$(printf '{"status":%s,"detail":%s,"at":"%s"%s}' "$(json_str "$1")" "$(json_str "$2")" "$(date -u +%FT%TZ)" "${3:+,$3}")"
+  cu="$(caller_uid)"
+  if [ -n "$cu" ] && [ "$cu" != 0 ] && [ "$(id -u)" = 0 ]; then
+    printf '%s\n' "$line" | as_user "$(id -nu -- "$cu" 2>/dev/null || id -nu "$cu")" /bin/sh -c 'umask 022; cat > "$1"' sh "$r" || echo "could not write the result $r" >&2
+    return 0
+  fi
   local t; t="$(mktemp "$(dirname "$r")/.result.XXXXXX")" || { echo "could not write the result beside $r" >&2; return 0; }
-  printf '{"status":%s,"detail":%s,"at":"%s"%s}\n' "$(json_str "$1")" "$(json_str "$2")" "$(date -u +%FT%TZ)" "${3:+,$3}" > "$t"
+  printf '%s\n' "$line" > "$t"
   chmod 644 "$t" && mv -f -- "$t" "$r" || { rm -f -- "$t"; echo "could not write the result $r" >&2; }
 }
 die() { write_result error "$1"; echo "$1" >&2; exit 1; }

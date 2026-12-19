@@ -18,6 +18,7 @@ import { getSettings, onSettingsChanged } from './system/settings';
 import { maybeAutoConnect } from './services/auto-connect';
 import { createTray, updateTray, isQuitting, markQuitting, trayActive, destroyTray } from './system/tray';
 import { notifyIfHidden } from './system/notify';
+import { isAppPage } from './system/app-page';
 import { setStartWithOs, startWithOsActive } from './system/autostart';
 import { EVENTS } from '../shared/ipc';
 import { BLOCKED_AT_START_NOTICE, LOGIN_ITEM_TICK_MS, SERVICE_START_GRACE_MS, loginItemWanted } from '../shared/kill-switch-start';
@@ -67,6 +68,8 @@ if (!primary) {
 }
 
 attachGlobalHandlers();
+
+const APP_PAGE = path.join(__dirname, '../renderer/index.html');
 
 function createWindow(): BrowserWindow {
   const w = new BrowserWindow({
@@ -124,10 +127,10 @@ function createWindow(): BrowserWindow {
     // L-26 (the Windows app ec4dbe6): only the app's own page. The old prefix test let 'http://localhost.example.com' through, and
     // allowed localhost in the installed app, which never loads from it.
     const dev = process.env.ELECTRON_RENDERER_URL;
-    if (!url.startsWith('file://') && !(dev && url.startsWith(dev.endsWith('/') ? dev : `${dev}/`))) e.preventDefault();
+    if (!isAppPage(url, APP_PAGE) && !(dev && url.startsWith(dev.endsWith('/') ? dev : `${dev}/`))) e.preventDefault();
   });
   if (process.env.ELECTRON_RENDERER_URL) void w.loadURL(process.env.ELECTRON_RENDERER_URL);
-  else void w.loadFile(path.join(__dirname, '../renderer/index.html'));
+  else void w.loadFile(APP_PAGE);
   return w;
 }
 

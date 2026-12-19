@@ -277,6 +277,8 @@ if [ $ok = 0 ]; then
   fi
   die "service started but its control socket did not appear: $(journalctl -u "$SERVICE.service" -n 5 --no-pager -o cat 2>/dev/null | tail -3)"
 fi
-[ -n "$STAGING" ] && [ -d "$STAGING" ] && rm -rf -- "$STAGING"
-[ -n "$CONFIG" ] && rm -f -- "$CONFIG"
+# Deleted with the user's own rights: the folders above it are theirs, so one swapped for a link since the check must not
+# make root delete something else.
+if [ -n "$STAGING" ] && [ -d "$STAGING" ]; then as_user "$USER_NAME" rm -rf -- "$STAGING" || echo "note: could not remove $STAGING" >&2; fi
+if [ -n "$CONFIG" ]; then as_user "$USER_NAME" rm -f -- "$CONFIG" || echo "note: could not remove $CONFIG" >&2; fi
 write_result ok 'service installed and running'

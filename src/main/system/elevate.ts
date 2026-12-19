@@ -142,5 +142,7 @@ export async function runElevated(script: string, args: Record<string, string>, 
     return JSON.parse(fs.readFileSync(result, 'utf8')) as ElevatedResult;
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
+    // The AppImage's copy of the scripts: gone once the step is over (a step past our time limit may still read it).
+    if (!timedOut && scriptsDir !== path.dirname(script)) fs.rmSync(path.dirname(scriptsDir), { recursive: true, force: true });
   }
 }
