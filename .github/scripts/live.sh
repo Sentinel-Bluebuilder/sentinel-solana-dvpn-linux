@@ -59,5 +59,21 @@ if [ "${KILL_SWITCH:-1}" = 1 ]; then
   dv daemon restore-network --yes >/dev/null; sleep 5; dv agent down --yes >/dev/null; sleep 7
   out=$(dv daemon set --kill-switch off --yes); row $? 'kill switch: turned off'; dv daemon restore-network --yes >/dev/null; sleep 5
 fi
+# A real switch to another wallet in a new data folder: follow the printed command, connect, and give the rest back.
+if [ "${SWITCH:-1}" = 1 ]; then
+  me=$(dv agent status | grep -Eo '"address":"[^"]+' | head -1 | cut -d'"' -f4); rm -rf "$other"; mkdir -p "$other"
+  (unset DVPN_KEYFILE; DVPN_DATA_DIR="$other" "$CLI" wallet create --keyfile "$okey" --yes --json >/dev/null 2>&1)
+  w2=$(wallet2 agent status | grep -Eo '"address":"[^"]+' | head -1 | cut -d'"' -f4)
+  dv wallet send --to "$w2" --sol 0.1 --yes >/dev/null; sleep 7; dv wallet send --to "$w2" --tdvpn 130 --yes >/dev/null; sleep 7
+  out=$(wallet2 device switch --yes); rc=$?; row $rc 'second wallet: the computer is switched to it'; sleep 10
+  if [ $rc = 0 ]; then
+    out=$(wallet2 agent up --max-price 60 --yes); row $? 'second wallet: connected, paid by it'; sleep 7; wallet2 agent down --yes >/dev/null; sleep 7
+    out=$(dv device switch --yes); row $? 'first wallet: switched back'; sleep 10
+    out=$(dv agent up --max-price 60 --yes); row $? 'first wallet: connected again'; sleep 7; dv agent down --yes >/dev/null; sleep 7
+  fi
+  left=$(wallet2 agent status | grep -Eo '"tdvpn":"[0-9.]+' | head -1 | cut -d'"' -f4)
+  [ -n "$left" ] && [ "$left" != 0 ] && wallet2 wallet send --to "$me" --tdvpn "$left" --yes >/dev/null
+  rm -f "$okey"
+fi
 now=$(ip); out="$now"; [ "$now" = "$home" ]; row $? 'internet is back to normal afterwards'
 exit $fail
