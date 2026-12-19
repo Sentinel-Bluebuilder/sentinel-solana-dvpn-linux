@@ -24,7 +24,9 @@ if [ $WIN = 1 ]; then icacls 'C:\ProgramData\sentinel-dvpn'; else sudo ls -ld /v
 for p in ${PROTOCOLS:-wireguard xray}; do
   out=$(dv agent up --protocol $p --max-price 60 --yes); rc=$?; row $rc "$p: connected"
   if [ $rc = 0 ]; then
-    out=$(dv quality ip); e=$(echo "$out" | grep -Eo '([0-9]{1,3}\.){3}[0-9]{1,3}' | head -1); [ -n "$e" ] && [ "$e" != "$home" ]; row $? "$p: traffic leaves from the server, not from this machine"
+    # Whole computer: every program leaves from the server. Proxy mode (V2Ray/Xray on Linux): what uses the proxy does.
+    path=direct; how='all traffic'; echo "$out" | grep -q '"wholeDevice":false' && { path=viaSocks; how='traffic through the proxy'; }
+    out=$(dv quality ip); e=$(echo "$out" | grep -Eo "\"$path\":\{\"ip\":\"[0-9.]+" | grep -Eo '[0-9.]+$'); [ -n "$e" ] && [ "$e" != "$home" ]; row $? "$p: $how leaves from the server, not from this machine"
     sleep 7; out=$(dv agent down --yes); row $? "$p: disconnected"
   fi
   sleep 10
