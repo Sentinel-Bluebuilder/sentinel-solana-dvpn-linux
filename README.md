@@ -11,7 +11,7 @@ Every app function is also a command (`devnet-dvpn …`).
 
 Latest release: [**Releases**](https://github.com/Sentinel-Bluebuilder/sentinel-solana-dvpn-linux/releases/latest)
 
-Source: this repository is the source of v0.3.1: the source of v0.3.0 plus the security fixes listed in [CHANGELOG.md](CHANGELOG.md). The packages were built from it by the `ci` workflow in this repository. Only the x86_64 `.deb`, `.rpm` and AppImage are built for v0.3.1; for arm64 and Arch see the earlier releases.
+Source: this repository is the source of v0.3.2: the source of v0.3.0 plus the fixes listed in [CHANGELOG.md](CHANGELOG.md). The packages were built from it by the `ci` workflow in this repository. Only the x86_64 `.deb`, `.rpm` and AppImage are built for v0.3.2; for arm64 and Arch see the earlier releases.
 
 | Distro family | x86_64 | arm64 |
 |---|---|---|
@@ -32,8 +32,8 @@ sha256sum -c --ignore-missing SHA256SUMS
 
 ## Install
 
-`<ver>` is the package version, written with a dot before the RC number: release `v0.3.1`
-ships `devnet-dvpn_0.3.1_amd64.deb`, `devnet-dvpn-0.3.1.x86_64.rpm` and so on. Copy
+`<ver>` is the package version, written with a dot before the RC number: release `v0.3.2`
+ships `devnet-dvpn_0.3.2_amd64.deb`, `devnet-dvpn-0.3.2.x86_64.rpm` and so on. Copy
 the exact file name from the release page. Installing over an earlier release keeps your wallet.
 
 ```bash
