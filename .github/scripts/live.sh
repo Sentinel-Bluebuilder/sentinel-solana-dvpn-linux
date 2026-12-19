@@ -4,6 +4,8 @@
 set -uo pipefail
 export MSYS_NO_PATHCONV=1
 WIN=0; [ "${OS:-}" = Windows_NT ] && WIN=1
+# The default Windows temp folder here is a short 8.3 path (RUNNER~1), which the elevated steps refuse.
+[ $WIN = 1 ] && export TEMP="$RUNNER_TEMP" TMP="$RUNNER_TEMP"
 CLI=devnet-dvpn; [ $WIN = 1 ] && CLI="/c/Program Files/Devnet dVPN/bin/devnet-dvpn.cmd"
 KEY="$RUNNER_TEMP/test-key.json"; fail=0
 [ -n "${DVPN_TEST_KEY:-}" ] || { echo 'no DVPN_TEST_KEY'; exit 1; }
@@ -22,7 +24,7 @@ out=$(dv daemon install --yes); row $? 'service installed and started'
 out=$(dv daemon doctor); echo "$out" | grep -Eo '"(status|level|result)" *: *"fail"[^}]*' | head -5
 if [ $WIN = 1 ]; then icacls 'C:\ProgramData\sentinel-dvpn'; else sudo ls -ld /var/lib/sentinel-dvpn; fi
 for p in ${PROTOCOLS:-wireguard xray}; do
-  out=$(dv agent up --protocol $p --max-price 0.01 --yes); rc=$?; row $rc "$p: connected"
+  out=$(dv agent up --protocol $p --max-price 60 --yes); rc=$?; row $rc "$p: connected"
   if [ $rc = 0 ]; then
     out=$(dv quality ip); e=$(echo "$out" | grep -Eo '([0-9]{1,3}\.){3}[0-9]{1,3}' | head -1); [ -n "$e" ] && [ "$e" != "$home" ]; row $? "$p: traffic leaves from the server, not from this machine"
     sleep 7; out=$(dv agent down --yes); row $? "$p: disconnected"
