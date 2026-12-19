@@ -17,7 +17,7 @@ cleanup() { dv agent down --yes >/dev/null; sleep 7; dv device revoke --yes >/de
 trap cleanup EXIT
 home=$(ip); echo "home address read: ${home:+yes}"
 out=$(dv daemon init --yes); row $? 'device key created'
-out=$(dv device setup --allowance 5 --yes); row $? 'device set up on chain'; sleep 7
+out=$(dv device setup --allowance 150 --yes); row $? 'device set up on chain'; sleep 7
 out=$(dv daemon install --yes); row $? 'service installed and started'
 out=$(dv daemon doctor); echo "$out" | grep -Eo '"(status|level|result)" *: *"fail"[^}]*' | head -5
 if [ $WIN = 1 ]; then icacls 'C:\ProgramData\sentinel-dvpn'; else sudo ls -ld /var/lib/sentinel-dvpn; fi
