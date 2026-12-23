@@ -11,6 +11,7 @@ const SCREEN_TO_COMMAND: Record<string, string> = {
   // rc9-f2 B41: the app's button for session-active (state.ts). On the command line the live session may be
   // another run's (often a second agent up started at once): look first, never end it on this answer.
   Disconnect: 'devnet-dvpn agent status --json',
+  'Check your deposits': 'devnet-dvpn agent status --json',
 };
 
 /** DVPN-WIN q0563f: the error text names the app's Restore network button; on the command line, name the command. */
