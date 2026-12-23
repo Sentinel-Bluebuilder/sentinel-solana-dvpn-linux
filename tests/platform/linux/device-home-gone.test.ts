@@ -27,7 +27,7 @@ describe('device record whose service home is gone', () => {
   it('install checks it before the administrator step, and init does not return the dead device', () => {
     const src = fs.readFileSync('src/main/daemon/manager.ts', 'utf8');
     const install = src.slice(src.indexOf('export async function installService'));
-    expect(install.indexOf('if (gone) return { ok: false, error: gone };')).toBeGreaterThan(0);
+    expect(install.indexOf("if (gone) return { ok: false, error: gone, code: 'device-home-gone' };")).toBeGreaterThan(0);
     expect(install.indexOf('if (gone) return')).toBeLessThan(install.indexOf("runElevated(scriptPath('setup-daemon.sh')"));
     const init = src.slice(src.search(/export (async )?function initDevice/), src.indexOf('const exe = dvpndPath();', src.search(/export (async )?function initDevice/)));
     expect(init).toMatch(/if \(!recordedHomeGone\(existing,[^\n]*\)\) \{\n\s+return (Promise\.resolve\()?\{ ok: true, device: existing\.device \}\)?;/); // async since E-ST (rc.9)

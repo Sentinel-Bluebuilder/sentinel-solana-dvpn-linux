@@ -32,7 +32,9 @@ describe('wallet switch staging folder (Linux root step)', () => {
   it('installService passes the switch folder itself as Staging', () => {
     expect(manager).toMatch(/export function switchHome\(\): string \{\s*return path\.join\(getHost\(\)\.dataDir, 'daemon-switch'\);/);
     expect(manager).toMatch(/const sw = staging === switchHome\(\) \? pendingSwitch\(\) : null;/);
-    expect(manager).toMatch(/Dvpnd: dvpnd, Staging: staging,/);
+    // Left out only for a kept service folder with nothing staged, and never during a switch.
+    expect(manager).toMatch(/const keptHome = !staged && !sw && /);
+    expect(manager).toMatch(/Dvpnd: dvpnd, \.\.\.\(keptHome \? \{\} : \{ Staging: staging \}\),/);
   });
 
   it('positive control: a guard that accepts only daemon-staging would be caught', () => {
