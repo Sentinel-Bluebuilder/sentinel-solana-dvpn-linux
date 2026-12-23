@@ -55,8 +55,11 @@ describe('AmneziaWG before paying', () => {
   });
   it('the connect preflight asks before any payment step', () => {
     const src = fs.readFileSync('src/main/services/connect-checks.ts', 'utf8');
-    const at = src.indexOf("if (probe.serviceType === 'amneziawg') {");
-    expect(at).toBeGreaterThan(0);
+    // The protocol that will run, not the server's main one: with a choice the two can differ.
+    const chosen = src.indexOf('const service = choice.service;');
+    expect(chosen).toBeGreaterThan(0);
+    const at = src.indexOf("if (service === 'amneziawg') {");
+    expect(at).toBeGreaterThan(chosen);
     expect(src.slice(at, at + 200)).toContain('await amneziawgBlocker()');
     expect(at).toBeLessThan(src.indexOf('if (req.subscription) return null;'));
     expect(at).toBeLessThan(src.indexOf('costPreview(node'));
