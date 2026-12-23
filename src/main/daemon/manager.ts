@@ -844,8 +844,10 @@ async function verifyInstalled(home: string): Promise<ElevatedResult> {
 // ─── STAGING-MISSING (rc9-d, review live): nothing staged for a service that is already installed ───
 // setup-daemon.sh needs a staged home (or a switch / an upgrade to carry in); without one it can only die
 // "staging folder not found". Answer what is true before any root step. Pure; unit-tested.
-export function stagingMissingAnswer(s: { staged: boolean; switching: boolean; migrating: boolean; installed: boolean }): { code: string; error: string } | null {
-  if (s.staged || s.switching || s.migrating || !s.installed) return null;
+// `unit`: false = systemd has no such service. After an uninstall the folder with the device key stays, and it alone is
+// not an installed service: "already installed" there sent `daemon install` and `agent up` round in a circle.
+export function stagingMissingAnswer(s: { staged: boolean; switching: boolean; migrating: boolean; installed: boolean; unit?: boolean | null }): { code: string; error: string } | null {
+  if (s.staged || s.switching || s.migrating || !s.installed || s.unit === false) return null;
   return { code: 'service-installed', error: 'The VPN service is already installed on this computer and nothing new is staged for it, so there is nothing to install. Nothing was paid.' };
 }
 
@@ -882,15 +884,19 @@ export async function installService(staging = stagingHome()): Promise<{ ok: boo
     migrate = { Config: m.file, LegacyHome: LEGACY_DAEMON_HOME, Device: rec.device };
   }
   const home = DEFAULT_DAEMON_HOME;
-  const missing = stagingMissingAnswer({ staged: fs.existsSync(path.join(staging, 'config.toml')), switching: !!sw, migrating: Object.keys(migrate).length > 0, installed: serviceHomePresent(home) });
+  const staged = fs.existsSync(path.join(staging, 'config.toml'));
+  const missing = stagingMissingAnswer({ staged, switching: !!sw, migrating: Object.keys(migrate).length > 0, installed: serviceHomePresent(home), unit: (await linuxUnits()).installed });
   if (missing) { log.info('daemon install: service installed, nothing staged', { staging }); return { ok: false, ...missing }; }
-  const gone = recordedHomeGone(rec, fs.existsSync(path.join(staging, 'config.toml')), Object.keys(migrate).length > 0, serviceHomePresent(home));
-  if (gone) return { ok: false, error: gone };
+  const gone = recordedHomeGone(rec, staged, Object.keys(migrate).length > 0, serviceHomePresent(home));
+  if (gone) return { ok: false, error: gone, code: 'device-home-gone' };
+  // Only the kept folder: the script takes it as it is (same device key), and dies on a staging folder that is not there.
+  const keptHome = !staged && !sw && Object.keys(migrate).length === 0;
+  if (keptHome) log.info('daemon install: the service is not installed, its folder was kept; installing from it', { home });
   installing += 1; // nothing else starts the service while its root step runs (see autoStart)
   let r: ElevatedResult;
   try {
     r = await runElevated(scriptPath('setup-daemon.sh'), {
-      Dvpnd: dvpnd, Staging: staging, DaemonHome: home, BinRoot: binRoot,
+      Dvpnd: dvpnd, ...(keptHome ? {} : { Staging: staging }), DaemonHome: home, BinRoot: binRoot,
       Group: SOCKET_GROUP, Service: SERVICE_NAME, Owner: owner, ...(user ? { User: user } : {}), ...migrate,
     }, 120_000, () => verifyInstalled(home));
   } finally {

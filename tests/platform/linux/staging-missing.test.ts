@@ -22,6 +22,20 @@ describe('STAGING-MISSING', () => {
       { staged: false, switching: false, migrating: false, installed: false },
     ]) expect(stagingMissingAnswer(x)).toBeNull();
   });
+  it('a folder kept by an uninstall is not an installed service: the root step runs, without a staging folder', () => {
+    const kept = { staged: false, switching: false, migrating: false, installed: true };
+    expect(stagingMissingAnswer({ ...kept, unit: false })).toBeNull();
+    expect(stagingMissingAnswer({ ...kept, unit: true })?.code).toBe('service-installed'); // control
+    expect(stagingMissingAnswer({ ...kept, unit: null })?.code).toBe('service-installed'); // systemd did not answer: as before
+    const src = fs.readFileSync('src/main/daemon/manager.ts', 'utf8');
+    const fn = src.slice(src.indexOf('export async function installService('));
+    expect(fn).toContain('unit: (await linuxUnits()).installed');
+    expect(fn).toContain('...(keptHome ? {} : { Staging: staging })');
+    // the script side: no --Staging is allowed, and a folder with a config is kept as it is
+    const sh = fs.readFileSync('resources/scripts/setup-daemon.sh', 'utf8');
+    expect(sh).toContain('if [ -n "$STAGING" ]; then');
+    expect(sh).toContain('if [ ! -f "$HOME_DIR/config.toml" ]; then');
+  });
   it('installService asks before runElevated(setup-daemon.sh)', () => {
     const src = fs.readFileSync('src/main/daemon/manager.ts', 'utf8');
     const fn = src.slice(src.indexOf('export async function installService('));
