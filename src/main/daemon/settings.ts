@@ -26,7 +26,7 @@ let lastReadMissing = false;
 // hunt1 2026-11-12). Never read as "no settings": an Apply would render a config from nothing.
 let lastReadEmpty = false;
 export { EMPTY_SETTINGS_COPY } from '../../shared/settings-copy';
-import { EMPTY_SETTINGS_COPY } from '../../shared/settings-copy';
+import { emptySettingsCopy } from '../../shared/settings-copy';
 
 /** The one config.toml (via its app-readable copy), given as both halves: its root ([rpc]) and client
  *  keys never share a name, so every reader below works on it unchanged. */
@@ -111,7 +111,7 @@ export function hostDnsMode(mode: string | undefined, hasResolved = resolvedActi
 
 export async function applyDaemonSettings(next: DaemonSettings): Promise<{ ok: boolean; error?: string }> {
   // An empty copy first: validating against it gave unrelated errors ("Basis must be per_gb or per_hour.")
-  if (getDaemonSettings().empty) return { ok: false, error: EMPTY_SETTINGS_COPY };
+  if (getDaemonSettings().empty) return { ok: false, error: emptySettingsCopy() };
   // A new RPC must be https/wss; the one already stored is kept as it is (Q0478, the Windows app validateForApply).
   validateForApply(next, getDaemonSettings().settings);
   const dnsMode = hostDnsMode(next.dnsMode);
