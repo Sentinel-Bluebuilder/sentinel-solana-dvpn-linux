@@ -1,5 +1,5 @@
 // ─── safeStorage KeyStore (desktop app) — Linux ───
-// Ported from sentinel-node-manager-solana services/wallet.ts: refuse to store the key when
+// Refuse to store the key when
 // the OS cannot encrypt it. On Linux, safeStorage uses the desktop keyring (GNOME libsecret or
 // KWallet). With no keyring it falls back to 'basic_text' — a fixed, public key, i.e. not
 // encrypted at all — and still reports encryption as available. That backend is refused.

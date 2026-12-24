@@ -99,7 +99,7 @@ row actions and tabs 32 px (`.btn-sm`, `.tab`), radius 10 px.
   (United States, United Kingdom, Hong Kong, DR Congo, Turkey), flags as images.
 - Usage and spend say "Approximate · every minute".
 
-## CLI section (standard, from #28b Node Manager)
+## CLI section (standard)
 
 Every app has a **CLI screen** and a matching command-line tool built from one catalogue
 (`src/cli/catalogue.ts`), so the in-app list, `devnet-dvpn help` and `docs/CLI.md` can never

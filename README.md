@@ -1,6 +1,6 @@
 # Sentinel dVPN for Linux (Solana devnet)
 
-AI agents: the command-line guide is https://github.com/Sentinel-Bluebuilder/agentic-privacy-solana-devnet/blob/main/AGENTS.md
+AI agents: the command-line guide is [docs/AGENT-COMMANDS.md](docs/AGENT-COMMANDS.md).
 
 A pure peer-to-peer dVPN app on the Sentinel Solana devnet protocol. Pick any server and pay it
 directly, or subscribe to any plan. No accounts, no servers in the middle. Electron + React +
@@ -110,11 +110,9 @@ npm test
 npm run release:linux     # on Linux: .deb + AppImage + SHA256SUMS
 ```
 
-## Test results and known issues
+## Tests and changes
 
-Method, per-OS results and the full bug catalogue live in
-[sentinel-solana-dvpn-testing-tools](https://github.com/Sentinel-Bluebuilder/sentinel-solana-dvpn-testing-tools),
-including [`docs/known-issues-rc1.md`](https://github.com/Sentinel-Bluebuilder/sentinel-solana-dvpn-testing-tools/blob/main/docs/known-issues-rc1.md).
+The unit tests are in `tests/unit`. What changed in each version: [CHANGELOG.md](CHANGELOG.md).
 
 ## Docs
 
