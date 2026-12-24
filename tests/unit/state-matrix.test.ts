@@ -54,6 +54,7 @@ vi.mock('../../src/cli/last-failed', async (orig) => ({
   clearFailed: () => { lf.cleared++; },
 }));
 vi.mock('../../src/main/services/connection', () => ({
+  payerOf: async () => null,
   adoptRunningSession: async () => undefined,
   sessionStateUnknown: () => false,
   stopOtherConnect: async () => ({ stopped: false, ended: true }), // no other connect on its way
