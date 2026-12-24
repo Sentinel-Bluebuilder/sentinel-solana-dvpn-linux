@@ -12,7 +12,7 @@
 #   - the inbound-reply source routing (pref 8990 rules + tables 8990..8997, dvpnd 0022) and the
 #     pref 8989 rules sending the metadata server / OpenVPN server to those tables (0024)
 #   - hysteria2 / v2ray / xray run from the app's own folder; openvpn run with dvpnd's config
-# Args: [--BinRoot <app bin dir>] --Result
+# Args: [--BinRoot <app bin dir>] [--ServiceDown 1] --Result
 set -uo pipefail
 source "$(dirname "$(readlink -f "$0")")/_lib.sh"
 parse_args "$@"
@@ -22,6 +22,23 @@ removed=()
 CLIENT_TABLES=('sentinel-dvpn-c0:kill switch' 'dvpnd:kill switch (before cb33)' 'dvpnd_v6guard:IPv6 guard' 'dvpnd_hy2:Hysteria2 meter')
 # cb33 names its one tunnel link after the instance (dvpn-c0); the rest are pre-cb33 names an upgrade may leave
 LINKS=(dvpn-c0 dvpn-wg-client dvpn-awg-client dvpn-hy2-client dvpn-ovp-client hy2-client ovpn-client)
+
+# --ServiceDown 1: the VPN service does not answer. A version of it that knows "kill-switch release" lifts the block by
+# itself, but only while the service is stopped. An older version is left as it is. The service starts again at the end.
+DVPND=/usr/local/lib/devnet-dvpn/sentinel-dvpnd
+SVC=sentinel-dvpnd@c0
+ks_note=''
+# An unknown subcommand can print the help of its parent and end with 0: only the command's own usage line counts.
+knows_release() { local h; h="$("$DVPND" kill-switch release --help 2>&1)" && grep -qE '^[[:space:]]*sentinel-dvpnd kill-switch release( |$)' <<< "$h"; }
+if [ "${ARG[ServiceDown]:-}" = 1 ] && [ -x "$DVPND" ] && knows_release; then
+  trap 'systemctl start --no-block "$SVC.socket" "$SVC.service" >/dev/null 2>&1' EXIT
+  if ! timeout 30 systemctl stop "$SVC.socket" "$SVC.service" >/dev/null 2>&1; then
+    systemctl kill -s KILL "$SVC.service" >/dev/null 2>&1; sleep 1
+    timeout 10 systemctl stop "$SVC.socket" "$SVC.service" >/dev/null 2>&1
+  fi
+  ks_out="$(timeout 20 "$DVPND" kill-switch release --instance c0 2>&1)" || ks_note="; kill switch release failed: $(printf '%s' "$ks_out" | tr -s '[:space:]' ' ')"
+  [ -n "$ks_note" ] || grep -qx 'kill switch released' <<< "$ks_out" || ks_note='; kill switch release failed: it was not confirmed'
+fi
 
 # processes first: a live protocol process re-creates its link
 for pid in $(pgrep -x 'hysteria2|v2ray|xray' 2>/dev/null); do
@@ -65,5 +82,5 @@ fi
 left=()
 for l in "${LINKS[@]}"; do ip link show "$l" >/dev/null 2>&1 && left+=("$l"); done
 for ct in "${CLIENT_TABLES[@]}"; do nft list table inet "${ct%%:*}" >/dev/null 2>&1 && left+=("nft inet ${ct%%:*}"); done
-if [ ${#left[@]} -gt 0 ]; then die "still present: ${left[*]}"; fi
-if [ ${#removed[@]} -gt 0 ]; then write_result ok "removed: $(IFS=', '; echo "${removed[*]}")"; else write_result ok 'none left'; fi
+if [ ${#left[@]} -gt 0 ]; then die "still present: ${left[*]}$ks_note"; fi
+if [ ${#removed[@]} -gt 0 ]; then write_result ok "removed: $(IFS=', '; echo "${removed[*]}")$ks_note"; else write_result ok "none left$ks_note"; fi
